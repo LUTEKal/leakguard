@@ -6,5 +6,6 @@
   "homepage": "https://github.com/LUTEKal/f12-proof",
   "repository": "https://github.com/LUTEKal/f12-proof",
   "license": "MIT",
+  "icon": ".claude-plugin/icon.png",
   "keywords": ["security", "web", "secrets", "pentest", "supabase", "firebase", "nextjs", "vite", "idor", "privacy"]
 }

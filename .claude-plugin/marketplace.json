@@ -1,6 +1,7 @@
 {
   "name": "f12-proof",
   "owner": { "name": "LUTEKal", "url": "https://github.com/LUTEKal" },
+  "description": "f12-proof: a Claude Code plugin that keeps API keys and customer data out of what the browser (F12) can see.",
   "plugins": [
     {
       "name": "f12-proof",
