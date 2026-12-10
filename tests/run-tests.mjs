@@ -741,6 +741,10 @@ fs.writeFileSync(harCfg, JSON.stringify({ canaries: [CANARY.last, CANARY.email, 
   check('missing HAR file: exit 3', bad.code === 3);
   const far = await run('browser-check.mjs', ['--base', 'https://example.com']);
   check('live mode refuses a non-local host without --confirm-owner', far.code === 3 && /confirm-owner/.test(far.err), far.err);
+  // a "browser" that exits at once (node itself): retried once, then a clear error, without waiting for the timeouts
+  const t0 = Date.now();
+  const dead = await run('browser-check.mjs', ['--base', 'http://127.0.0.1:9', '--browser', process.execPath]);
+  check('a browser that dies at start: retried, clear error, exit 3, no long wait', dead.code === 3 && /browser exited.*after 2 attempts/.test(dead.err) && Date.now() - t0 < 20000, `${dead.code} ${dead.err.slice(0, 200)} ${Date.now() - t0} ms`);
 }
 
 console.log('\nbrowser-check.mjs – live (headless Chrome/Edge)');

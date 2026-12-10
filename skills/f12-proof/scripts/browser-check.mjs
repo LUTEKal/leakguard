@@ -233,6 +233,13 @@ class Cdp {
     this.n = 0;
     this.pending = new Map();
     this.listeners = new Set();
+    this.closed = false;
+    this.w.on('error', () => { /* browser gone: handled by the exit listener below */ });
+    proc.on('exit', (code) => {
+      this.closed = true;
+      for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(`${p.method}: browser exited${code != null ? ` (code ${code})` : ''}`)); }
+      this.pending.clear();
+    });
     const dec = new StringDecoder('utf8');
     let buf = '';
     proc.stdio[4].on('data', (d) => {
@@ -257,6 +264,7 @@ class Cdp {
   send(method, params = {}, sessionId, timeout = 30000) {
     const id = ++this.n;
     return new Promise((resolve, reject) => {
+      if (this.closed || this.w.destroyed) { reject(new Error(`${method}: browser connection closed`)); return; }
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`${method}: timeout`)); }, timeout);
       this.pending.set(id, { resolve, reject, timer, method });
       this.w.write(`${JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params })}\0`);
@@ -301,27 +309,54 @@ AS = opt.as || (A.cookie || A.bearer || B.login || B.localStorage ? 'A' : 'anon'
 const exe = findBrowser();
 if (!exe) fail('No Chrome, Edge, Chromium or Brave found. Install one, pass --browser <path>, or export a HAR from DevTools and use --har.');
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'f12-proof-browser-'));
-const flags = ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-  '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-default-apps',
-  '--mute-audio', '--password-store=basic', '--use-mock-keychain', '--disable-features=Translate,MediaRouter,OptimizationHints', 'about:blank'];
-if (process.platform === 'linux' && (process.env.CI || process.getuid?.() === 0)) flags.unshift('--no-sandbox'); // CI containers
-const proc = spawn(exe, flags, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
+let proc = null;
+let profile = null;
+let cdp = null;
+let exited = true;
 let stderrTail = '';
-proc.stderr.on('data', (d) => { stderrTail = (stderrTail + d).slice(-1500); });
-let exited = false;
-proc.on('exit', () => { exited = true; });
-proc.on('error', (e) => { stderrTail += e.message; exited = true; });
+
+function start() {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'f12-proof-browser-'));
+  const flags = ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-default-apps',
+    '--mute-audio', '--password-store=basic', '--use-mock-keychain', '--disable-features=Translate,MediaRouter,OptimizationHints', 'about:blank'];
+  if (process.platform === 'linux' && (process.env.CI || process.getuid?.() === 0)) flags.unshift('--no-sandbox'); // CI containers
+  const p = spawn(exe, flags, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
+  proc = p;
+  exited = false;
+  p.stderr.on('data', (d) => { stderrTail = (stderrTail + d).slice(-1500); });
+  p.on('exit', () => { if (proc === p) exited = true; });
+  p.on('error', (e) => { stderrTail += e.message; if (proc === p) exited = true; });
+  cdp = new Cdp(p);
+}
 
 async function shutdown() {
-  try { await cdp.send('Browser.close', {}, undefined, 3000); } catch { /* ignore */ }
+  if (!proc) return;
+  if (!exited) { try { await cdp.send('Browser.close', {}, undefined, 3000); } catch { /* ignore */ } }
   for (let i = 0; i < 20 && !exited; i++) await sleep(100);
   if (!exited) { try { proc.kill(); } catch { /* ignore */ } await sleep(300); }
   try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temp folder */ }
+  proc = null;
 }
 
-const cdp = new Cdp(proc);
+// The first start of a browser on a fresh machine (a new CI runner, a first run after an update)
+// can be slow: wait up to 45 s, then try once more with a new profile.
+async function connect() {
+  for (let attempt = 1; ; attempt++) {
+    start();
+    try {
+      const v = await cdp.send('Browser.getVersion', {}, undefined, attempt === 1 ? 45000 : 60000);
+      coverage.browser = v.product;
+      return;
+    } catch (e) {
+      await shutdown();
+      if (attempt >= 2) throw new Error(`${e.message} (after ${attempt} attempts)`);
+    }
+  }
+}
+
 try {
+  await connect();
   await run();
 } catch (e) {
   await shutdown();
@@ -331,7 +366,6 @@ await shutdown();
 report();
 
 async function run() {
-  await cdp.send('Browser.getVersion', {}, undefined, 20000).then((v) => { coverage.browser = v.product; });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (m, p = {}, t) => cdp.send(m, p, sessionId, t);

@@ -181,7 +181,7 @@ hooks, backs up `~/.claude/settings.json` first). Remove with `--uninstall`, or
 ## Development
 
 ```
-node tests/run-tests.mjs          # vulnerable + secure demo apps in a temp dir, 180+ checks, under a minute
+node tests/run-tests.mjs          # vulnerable + secure demo apps in a temp dir, 180+ checks, about a minute
 node tests/run-tests.mjs --keep   # keep the generated demo apps for inspection
 ```
 
