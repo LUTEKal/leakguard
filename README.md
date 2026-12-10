@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/banner.png" alt="leakguard: DevTools and leak guard for Claude Code. A shield stops an API key from leaking out of the browser's DevTools." width="100%">
+  <img src=".github/assets/banner.png" alt="leakguard: Nothing secret reaches F12. Real output: the secret guard denies writing an OpenAI key into source code, and a scan of a demo shop fails with 8 critical findings." width="100%">
 </p>
 
 <p align="center">

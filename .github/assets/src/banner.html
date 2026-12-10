@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=block"><link rel="stylesheet" href="common.css">
+<style>
+body{width:1280px;height:640px}
+.top{position:absolute;left:64px;right:64px;top:40px;height:40px;display:flex;align-items:center;justify-content:space-between}
+.rule{position:absolute;left:0;right:0;top:104px;border-top:1px solid var(--hair)}
+.left{position:absolute;left:64px;top:156px;width:500px}
+.eyebrow{font:400 15px/1 var(--mono);color:var(--muted);letter-spacing:.02em}
+h1{margin-top:22px;font:600 66px/1.02 var(--sans);letter-spacing:-.025em}
+.sub{margin-top:24px;font:400 20px/1.5 var(--sans);color:var(--muted);width:470px}
+.cmd{position:absolute;left:64px;bottom:56px;border:1px solid var(--hair2);border-radius:8px;padding:13px 18px;font:400 17px/1 var(--mono)}
+.panel{position:absolute;left:628px;top:148px;width:588px;bottom:56px;background:var(--panel);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.ph{height:40px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--hair);font:400 13px/1 var(--mono);color:var(--dim)}
+pre{padding:18px 20px;font:400 15px/1.62 var(--mono);color:var(--text);white-space:pre}
+</style></head><body>
+<div class="top"><div class="brand"><span data-mark="3" data-gap="0"></span>leakguard</div><div class="meta">Claude Code plugin · v0.2.0 · MIT</div></div>
+<div class="rule"></div>
+<div class="left">
+  <div class="eyebrow">// for websites built with AI</div>
+  <h1>Nothing secret<br>reaches F12.</h1>
+  <p class="sub">Blocks API keys and customer data before Claude writes them into code the browser can see. Then checks your site like a curious user.</p>
+</div>
+<div class="cmd"><span class="amb">$</span> npx github:LUTEKal/leakguard scan</div>
+<div class="panel"><div class="ph"><span>claude · ~/my-shop</span><span>secret guard + scan</span></div>
+<pre><span class="mut">●</span> Write(src/lib/openai.ts)
+  <span class="red b">✕ denied</span> <span class="mut">by leakguard secret guard</span>
+    OpenAI-style secret key (sk-pro...a9)
+    into source code: openai.ts
+
+<span class="amb">$</span> leakguard scan
+  <span class="red b">FAIL</span>   critical 8 · high 9 · medium 4
+  <span class="red">CRITICAL</span>  VITE_OPENAI_API_KEY is a secret but
+            its prefix VITE_ bundles it into
+            the browser JS <span class="dim">· .env:1</span>
+  <span class="red">CRITICAL</span>  Firebase rules allow access to
+            everyone (if true) <span class="dim">· firestore.rules:5</span>
+  <span class="dim">… and 19 more</span></pre></div>
+<script src="mark.js"></script>
+</body></html>

@@ -1,0 +1,14 @@
+/* leakguard art – style S4 technical mono. One accent (amber), status red only for denied/FAIL. No glow, no gradients, no shadows. */
+:root{
+  --bg:#0C0C0B; --panel:#131312; --hair:rgba(255,255,255,.09); --hair2:rgba(255,255,255,.16);
+  --text:#EDEBE6; --muted:#8F8C85; --dim:#62605B;
+  --accent:#F2A43A; --red:#E5534B;
+  --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+body{font-family:var(--sans);overflow:hidden;position:relative}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.brand{display:flex;align-items:center;gap:12px;font:600 22px/1 var(--mono);letter-spacing:-.01em}
+.meta{font:400 15px/1 var(--mono);color:var(--muted)}
+.red{color:var(--red)} .amb{color:var(--accent)} .dim{color:var(--dim)} .mut{color:var(--muted)} .b{font-weight:600}

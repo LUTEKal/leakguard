@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/banner.png" alt="leakguard: DevTools i strażnik wycieków dla Claude Code. Tarcza zatrzymuje klucz API, zanim wycieknie z narzędzi deweloperskich przeglądarki." width="100%">
+  <img src=".github/assets/banner.png" alt="leakguard: nic tajnego nie trafia do F12. Prawdziwy wynik: strażnik blokuje zapis klucza OpenAI w kodzie, a skan przykładowego sklepu kończy się FAIL z 8 krytycznymi problemami." width="100%">
 </p>
 
 <p align="center">
