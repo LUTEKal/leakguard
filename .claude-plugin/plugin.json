@@ -1,0 +1,10 @@
+{
+  "name": "f12-proof",
+  "version": "0.1.0",
+  "description": "Stops Claude Code from shipping secrets and customer data to the browser (F12): blocks secrets in writes, commits and npm publishes, scans changed files before Claude says done, and offers a 'normal user' leak test (API, real browser, write tests) after building a site.",
+  "author": { "name": "LUTEKal", "url": "https://github.com/LUTEKal" },
+  "homepage": "https://github.com/LUTEKal/f12-proof",
+  "repository": "https://github.com/LUTEKal/f12-proof",
+  "license": "MIT",
+  "keywords": ["security", "web", "secrets", "pentest", "supabase", "firebase", "nextjs", "vite", "idor", "privacy"]
+}

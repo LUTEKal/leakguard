@@ -1,0 +1,7 @@
+node_modules/
+.f12-proof/
+*.log
+.env
+.env.*
+!.env.example
+.claude/settings.local.json

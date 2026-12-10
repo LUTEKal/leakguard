@@ -1,0 +1,18 @@
+{
+  "name": "f12-proof",
+  "owner": { "name": "LUTEKal", "url": "https://github.com/LUTEKal" },
+  "plugins": [
+    {
+      "name": "f12-proof",
+      "source": "./",
+      "description": "Web security guard for Claude Code: no secrets or customer data under F12, plus a 'normal user' leak test.",
+      "version": "0.1.0",
+      "author": { "name": "LUTEKal" },
+      "homepage": "https://github.com/LUTEKal/f12-proof",
+      "repository": "https://github.com/LUTEKal/f12-proof",
+      "license": "MIT",
+      "keywords": ["security", "web", "secrets", "pentest", "supabase", "firebase", "idor", "privacy"],
+      "category": "security"
+    }
+  ]
+}
