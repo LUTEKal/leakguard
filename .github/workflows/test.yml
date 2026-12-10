@@ -12,9 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [20, 22]
+        include:
+          # one macOS job: macOS runners are scarce, and Node 20 is covered on Linux and Windows
+          - os: macos-latest
+            node: 22
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -187,7 +187,7 @@ node tests/run-tests.mjs --keep   # keep the generated demo apps for inspection
 
 The live browser checks are skipped if no Chrome or Edge is installed. Fake secrets in the tests are
 generated at runtime, so the repository holds no key-shaped strings (GitHub push protection stays
-quiet). CI runs the tests on Windows, Linux and macOS with Node 20 and 22, and scans this repository
+quiet). CI runs the tests on Linux and Windows with Node 20 and 22, and on macOS with Node 22, and scans this repository
 with its own scanner.
 
 Found a false positive or a leak it missed? [Open an issue](https://github.com/LUTEKal/f12-proof/issues/new/choose).
