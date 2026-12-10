@@ -1,18 +1,18 @@
 {
-  "name": "f12-proof",
+  "name": "leakguard",
   "owner": { "name": "LUTEKal", "url": "https://github.com/LUTEKal" },
-  "description": "f12-proof: a Claude Code plugin that keeps API keys and customer data out of what the browser (F12) can see.",
+  "description": "leakguard: a Claude Code plugin that stops API keys and customer data from leaking to the browser (F12) before the file is written.",
   "plugins": [
     {
-      "name": "f12-proof",
+      "name": "leakguard",
       "source": "./",
-      "description": "Web security guard for Claude Code: no secrets or customer data under F12, plus a 'normal user' leak test.",
-      "version": "0.1.0",
+      "description": "DevTools & leak guard for Claude Code: no API keys or customer data under F12, plus a 'normal user' leak test of your own site.",
+      "version": "0.2.0",
       "author": { "name": "LUTEKal" },
-      "homepage": "https://github.com/LUTEKal/f12-proof",
-      "repository": "https://github.com/LUTEKal/f12-proof",
+      "homepage": "https://github.com/LUTEKal/leakguard",
+      "repository": "https://github.com/LUTEKal/leakguard",
       "license": "MIT",
-      "keywords": ["security", "web", "secrets", "pentest", "supabase", "firebase", "idor", "privacy"],
+      "keywords": ["security", "leak", "devtools", "secrets", "api-keys", "web", "pentest", "supabase", "firebase", "idor", "privacy"],
       "category": "security"
     }
   ]

@@ -1,6 +1,15 @@
 node_modules/
-.f12-proof/
 *.log
+*.tgz
+
+# leak test data (probe configs with test passwords, reports) - old and new folder name
+.leakguard/
+.f12-proof/
+
+# HAR exports contain session cookies and tokens
+*.har
+
+# secrets
 .env
 .env.*
 !.env.example

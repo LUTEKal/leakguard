@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// f12-proof scan gate – Claude Code Stop hook.
+// leakguard scan gate – Claude Code Stop hook.
 // When Claude is about to end its turn and changed web files in this session (logged by secret-guard.mjs),
 // it runs scan.mjs on those projects. CRITICAL/HIGH findings in the changed files block the stop, with the
 // findings as the reason, so Claude fixes them (or tells the user why one is a false positive) before
 // saying "done". Never loops: the same findings block at most MAX_BLOCKS times, then the user gets a warning.
 // Only files changed in this session count, so old problems elsewhere in a project don't block anything.
-// Fail-open on its own errors. Disable with F12_PROOF_GUARD=off (everything) or F12_PROOF_GATE=off (this gate).
+// Fail-open on its own errors. Disable with LEAKGUARD_GUARD=off (everything) or LEAKGUARD_GATE=off (this gate).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,7 @@ const MAX_BLOCKS = 2; // per set of findings
 const MAX_CHAIN = 4; // stops blocked in a row, whatever the findings
 const BUDGET_MS = 100000;
 const SCAN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scan.mjs');
-const TAG = 'f12-proof scan gate';
+const TAG = 'leakguard scan gate';
 
 const done = (obj) => { if (obj) process.stdout.write(JSON.stringify(obj)); process.exit(0); };
 
@@ -71,7 +71,7 @@ function describe(findings) {
 }
 
 try {
-  if (off(process.env.F12_PROOF_GUARD) || off(process.env.F12_PROOF_GATE)) done();
+  if (off(process.env.LEAKGUARD_GUARD) || off(process.env.LEAKGUARD_GATE)) done();
   const input = JSON.parse(await readStdin() || '{}');
   const sid = input.session_id;
   if (!sid) done();

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// f12-proof secret guard – Claude Code PreToolUse hook.
+// leakguard secret guard – Claude Code PreToolUse hook.
 // Blocks: secrets written into client code / example files / docs, secret values behind client-exposed
 // env prefixes (VITE_, NEXT_PUBLIC_, ...), guessable signing secrets, literal secrets in shell commands,
 // and git commits / npm publishes that would include .env, Claude settings or key files.
 // It also logs which web files Claude changes, so the Stop gate (scan-gate.mjs) can scan them.
-// Never blocks on its own errors (fail-open). Disable with the env var F12_PROOF_GUARD=off.
+// Never blocks on its own errors (fail-open). Disable with the env var LEAKGUARD_GUARD=off.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,7 @@ import {
 } from './lib/patterns.mjs';
 import { recordEdit, recordTouch } from './lib/state.mjs';
 
-const TAG = 'f12-proof secret guard';
+const TAG = 'leakguard secret guard';
 
 function deny(reason) {
   process.stdout.write(JSON.stringify({
@@ -249,7 +249,7 @@ function recordChange(sid, tool, ti, cwd) {
 // ---------- main ----------
 
 try {
-  if (/^(off|0|false|disabled?)$/i.test(process.env.F12_PROOF_GUARD || '')) process.exit(0);
+  if (/^(off|0|false|disabled?)$/i.test(process.env.LEAKGUARD_GUARD || '')) process.exit(0);
   const input = JSON.parse(await readStdin() || '{}');
   const tool = input.tool_name || '';
   const ti = input.tool_input || {};

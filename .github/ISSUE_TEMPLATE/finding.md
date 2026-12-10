@@ -1,10 +1,10 @@
 ---
 name: False positive or missed leak
-about: f12-proof flagged something that is fine, or missed something that leaks
+about: leakguard flagged something that is fine, or missed something that leaks
 labels: detection
 ---
 
-<!-- Never paste real API keys, tokens or customer data. Replace them with placeholders. -->
+<!-- Never paste real API keys, tokens, cookies, customer data or .har files. Replace values with placeholders (see SECURITY.md). -->
 
 **Which part?** scan.mjs / secret-guard (hook) / scan-gate (hook) / probe.mjs / browser-check.mjs
 

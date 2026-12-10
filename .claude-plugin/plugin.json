@@ -1,11 +1,11 @@
 {
-  "name": "f12-proof",
-  "version": "0.1.0",
-  "description": "Stops Claude Code from shipping secrets and customer data to the browser (F12): blocks secrets in writes, commits and npm publishes, scans changed files before Claude says done, and offers a 'normal user' leak test (API, real browser, write tests) after building a site.",
+  "name": "leakguard",
+  "version": "0.2.0",
+  "description": "DevTools & leak guard for Claude Code: blocks API keys and customer data before they are written into code the browser (F12) can see, scans changed files before Claude says done, and offers a 'normal user' leak test (API, real browser, write tests) after building a site.",
   "author": { "name": "LUTEKal", "url": "https://github.com/LUTEKal" },
-  "homepage": "https://github.com/LUTEKal/f12-proof",
-  "repository": "https://github.com/LUTEKal/f12-proof",
+  "homepage": "https://github.com/LUTEKal/leakguard",
+  "repository": "https://github.com/LUTEKal/leakguard",
   "license": "MIT",
   "icon": ".claude-plugin/icon.png",
-  "keywords": ["security", "web", "secrets", "pentest", "supabase", "firebase", "nextjs", "vite", "idor", "privacy"]
+  "keywords": ["security", "leak", "devtools", "secrets", "api-keys", "web", "pentest", "supabase", "firebase", "nextjs", "vite", "idor", "privacy"]
 }

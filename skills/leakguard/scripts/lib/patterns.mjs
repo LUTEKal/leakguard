@@ -1,4 +1,4 @@
-// f12-proof: shared detection rules used by scan.mjs, probe.mjs and secret-guard.mjs.
+// leakguard: shared detection rules used by scan.mjs, probe.mjs and secret-guard.mjs.
 // Node 20+, no dependencies.
 import { createHmac } from 'node:crypto';
 
@@ -129,6 +129,7 @@ export function sensitiveFileReason(file) {
   if (/^id_(rsa|dsa|ecdsa|ed25519)$/.test(b)) return 'SSH private key';
   if (/(firebase-adminsdk|service[-_]?account).*\.json$/i.test(b) || /^credentials\.json$/i.test(b)) return 'cloud service account credentials';
   if (/^\.npmrc$/.test(b)) return '.npmrc (may contain an auth token)';
+  if (/\.har$/i.test(b)) return 'HAR export (contains session cookies, tokens and personal data)';
   return null;
 }
 
@@ -368,6 +369,16 @@ export function maskPII(v) {
   }
   if (/^[+\d\s()-]{7,}$/.test(s)) return `***${s.replace(/\D/g, '').slice(-2)}`;
   return s.split(/\s+/).map((w) => (w ? `${w[0]}***` : w)).join(' ');
+}
+
+/** Masks every secret, JWT, long random token and email inside a piece of code or text. */
+export function redact(text) {
+  let s = String(text);
+  for (const x of findSecrets(s)) if (x.value && x.value.length >= 8) s = s.split(x.value).join(maskSecret(x.value));
+  s = s.replace(/\beyJ[\w-]{6,}\.[\w-]{6,}\.[\w-]{6,}/g, (t) => maskSecret(t));
+  s = s.replace(/[\w+=-]{32,}/g, (t) => (/\d/.test(t) && /[a-z]/i.test(t) && entropy(t) > 3.5 ? maskSecret(t) : t));
+  s = s.replace(/[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi, (e) => maskPII(e));
+  return s;
 }
 
 export function lineOf(text, index) {

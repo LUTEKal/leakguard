@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// f12-proof probe: read-only "normal user" leak test against YOUR OWN site.
+// leakguard probe: read-only "normal user" leak test against YOUR OWN site.
 // Usage: node probe.mjs --base http://localhost:3000 [--config probe.json] [--out report.json]
 // Exit code: 2 = critical findings, 1 = high, 0 = nothing above medium, 3 = could not run.
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import {
   findSecrets, decodeJwt, crackWeakJwt, analyzeJson, realLookingEmails, maskSecret, maskPII, isLocalHost, isSafePath,
 } from './lib/patterns.mjs';
 
-const HELP = `f12-proof probe – read-only leak test of your own running site
+const HELP = `leakguard probe – read-only leak test of your own running site
 
   node probe.mjs --base <url> [options]
 
@@ -71,7 +71,7 @@ if (opt.writeTests) {
   }
 }
 
-function fail(msg) { console.error(`f12-proof probe: ${msg}`); process.exit(3); }
+function fail(msg) { console.error(`leakguard probe: ${msg}`); process.exit(3); }
 
 // ---------- findings ----------
 
@@ -88,7 +88,7 @@ const coverage = { pages: [], assets: 0, sourceMaps: 0, endpointsAnon: [], endpo
 
 // ---------- http ----------
 
-const UA = 'f12-proof-probe/0.1 (local security self-test)';
+const UA = 'leakguard-probe/0.1 (local security self-test)';
 const MAX_BODY = 8 * 1024 * 1024;
 async function readCapped(res) {
   if (!res.body) return Buffer.alloc(0);
@@ -547,7 +547,7 @@ if (opt.writeTests) {
   const W = cfg.writeTests;
   const notes = [];
   coverage.writeTests = { requests: [], notes };
-  const MARK = `f12-proof-${crypto.randomBytes(4).toString('hex')}`;
+  const MARK = `leakguard-${crypto.randomBytes(4).toString('hex')}`;
   const PAYMENT_PATH = /(^|[/_.-])(pay|payments?|charge|refund|payout|transfer|withdraw|stripe|paypal|przelewy24|p24|blik)([/_.-]|$)/i;
   const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
   const MAX_WRITES = 40;
@@ -719,14 +719,14 @@ if (opt.writeTests) {
 findings.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));
 const counts = Object.fromEntries(SEV.map((s) => [s, findings.filter((f) => f.severity === s).length]));
 const report = {
-  tool: 'f12-proof probe', base: BASE.href, local: LOCAL, when: new Date().toISOString(), counts, findings,
+  tool: 'leakguard probe', base: BASE.href, local: LOCAL, when: new Date().toISOString(), counts, findings,
   coverage: { ...coverage, discoveredEndpoints: [...discoveredEndpoints].map((u) => new URL(u).pathname), backend: { supabase: backend.supabaseUrl, firebaseRtdb: backend.rtdb, firebaseProject: backend.projectId, storageBucket: backend.bucket }, canaries: canaries.length, usersConfigured: Object.keys(users) },
 };
 if (opt.out) fs.writeFileSync(opt.out, JSON.stringify(report, null, 2));
 if (opt.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`f12-proof probe: ${BASE.href}`);
+  console.log(`leakguard probe: ${BASE.href}`);
   console.log(`pages ${coverage.pages.length} | assets ${coverage.assets} | source maps ${coverage.sourceMaps} | endpoints anon ${coverage.endpointsAnon.length} | as user ${coverage.endpointsAsUser.length} | exposed-file checks ${coverage.exposedFilesChecked} | JWTs ${coverage.jwtsChecked}`);
   const external = [backend.supabaseUrl, backend.rtdb, backend.projectId && `firestore project ${backend.projectId}`, backend.bucket].filter(Boolean);
   if (external.length) console.log(`backends found in the site's code (also tested, read-only): ${external.join(', ')}`);

@@ -1,9 +1,9 @@
 ---
-name: f12-proof
+name: leakguard
 description: Builds websites and web apps that do not leak secrets or customer data to anyone with browser DevTools (F12), and after the build offers a "normal user" leak test that tries to pull other customers' names, emails, orders and tokens. Use when creating, changing or reviewing any website, web app, API, backend, login or registration, admin panel, shop or checkout, contact form, database (Supabase, Firebase, Postgres, Prisma, MongoDB), API keys or .env setup, before a commit, npm publish or deploy, and when the user asks for a security test of their own site ("test bezpieczeństwa", "pentest", "co widać pod F12", "czy da się wyciągnąć dane klientów", "zabezpiecz stronę", "wyciek danych").
 ---
 
-# F12-proof: nothing secret reaches the browser
+# leakguard: nothing secret reaches the browser
 
 Everything the browser receives is public: HTML, JS bundles, source maps, every API response,
 localStorage, cookies readable by JS. Assume every visitor opens F12 and replays your requests with
@@ -81,8 +81,8 @@ them only after a second yes.
 
 ## Scripts
 
-- `scripts/scan.mjs <dir> [--json] [--out file]` – static scan of source, build output, env files,
-  SQL migrations, Firebase rules, git and npm hygiene.
+- `scripts/scan.mjs <dir> [--json] [--out file] [--fix-prompt]` – static scan of source, build output,
+  env files, SQL migrations, Firebase rules, git and npm hygiene; ends with a PASS/FAIL summary.
 - `scripts/probe.mjs --base <url> [--config probe.json] [--out file]` – read-only black-box test
   as a visitor and as user A against user B. Only localhost or `*.test` unless `--confirm-owner`.
   `--write-tests` adds the write tests (non-local hosts also need `--confirm-staging`).
@@ -94,5 +94,8 @@ them only after a second yes.
   that include `.env` or Claude settings files. If it blocks you, fix the cause; don't work around it.
 - `scripts/scan-gate.mjs` – Stop hook installed with the plugin: scans the files changed in this
   session when you end your turn (at most twice for the same findings, then it only warns).
+
+- `scripts/export-rules.mjs --cursor|--codex|--windsurf|--all [--dir <project>]` – when the user also
+  uses another AI editor: writes these rules to `.cursor/rules/leakguard.mdc`, `AGENTS.md` or `.windsurfrules`.
 
 For a code-level review of server logic, also suggest the built-in `/security-review`.

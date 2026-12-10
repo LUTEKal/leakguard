@@ -1,0 +1,32 @@
+{
+  "name": "leakguard",
+  "version": "0.2.0",
+  "description": "DevTools & leak guard for Claude Code: stops API keys and customer data from reaching the browser (F12) before the file is written.",
+  "bin": {
+    "leakguard": "./cli/leakguard.mjs"
+  },
+  "files": [
+    "cli/",
+    "skills/",
+    "hooks/",
+    "install.mjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tests/run-tests.mjs",
+    "scan": "node cli/leakguard.mjs scan ."
+  },
+  "keywords": ["security", "leak", "secrets", "api-keys", "devtools", "claude-code", "cursor", "codex", "windsurf", "supabase", "firebase", "nextjs", "privacy"],
+  "author": "LUTEKal",
+  "license": "MIT",
+  "homepage": "https://github.com/LUTEKal/leakguard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LUTEKal/leakguard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LUTEKal/leakguard/issues"
+  }
+}

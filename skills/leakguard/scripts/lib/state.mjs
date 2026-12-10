@@ -1,11 +1,11 @@
-// f12-proof: per-session state shared by the PreToolUse guard (records what Claude changes) and the
+// leakguard: per-session state shared by the PreToolUse guard (records what Claude changes) and the
 // Stop gate (scans it). One small file per changed path, so parallel tool calls never race.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const BASE = process.env.F12_PROOF_STATE_DIR || path.join(os.tmpdir(), 'f12-proof-state');
+const BASE = process.env.LEAKGUARD_STATE_DIR || path.join(os.tmpdir(), 'leakguard-state');
 const WEEK = 7 * 24 * 3600 * 1000;
 
 const safeId = (sid) => String(sid || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
@@ -43,8 +43,8 @@ export function markerRoot(dir) {
 /** Project folder of a changed file: the marked project root, else the file's own folder. */
 export const projectRoot = (file) => markerRoot(path.dirname(path.resolve(file))) || path.dirname(path.resolve(file));
 
-// Scratch files in the temp folder are not projects (the test suite opts in with F12_PROOF_ALLOW_TMP=1).
-const inTmp = (p) => process.env.F12_PROOF_ALLOW_TMP !== '1' && norm(p).startsWith(`${norm(os.tmpdir())}/`);
+// Scratch files in the temp folder are not projects (the test suite opts in with LEAKGUARD_ALLOW_TMP=1).
+const inTmp = (p) => process.env.LEAKGUARD_ALLOW_TMP !== '1' && norm(p).startsWith(`${norm(os.tmpdir())}/`);
 
 function prune() {
   try {

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// f12-proof static scan: secrets and data-exposure risks in a web project.
-// Usage: node scan.mjs [projectDir] [--json] [--out report.json] [--no-git] [--max-files N] [--focus-file list.txt]
+// leakguard static scan: secrets and data-exposure risks in a web project.
+// Usage: node scan.mjs [projectDir] [--json] [--out report.json] [--no-git] [--max-files N] [--focus-file list.txt] [--fix-prompt]
 // Exit code: 2 = critical findings, 1 = high, 0 = nothing above medium.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   findSecrets, findWeakSecretAssignments, findClientEnvUsage, classifyEnvName, parseEnv,
-  isEnvFile, isExampleFile, maskSecret, lineOf, snippet, realLookingEmails, analyzeJson, sensitiveFileReason,
+  isEnvFile, isExampleFile, maskSecret, maskPII, redact, lineOf, snippet, realLookingEmails, analyzeJson, sensitiveFileReason,
   assessClientEnv, ignoredBy,
 } from './lib/patterns.mjs';
 
-const HELP = `f12-proof scan – static security scan of a web project
+const HELP = `leakguard scan – static security scan of a web project
 
   node scan.mjs [projectDir] [options]
 
@@ -20,20 +20,28 @@ const HELP = `f12-proof scan – static security scan of a web project
   --no-git          skip git checks (tracked secrets, .gitignore)
   --max-files <n>   stop after n files (default 20000)
   --focus-file <f>  text file with one path per line that is always scanned (used by the Stop gate)
+  --fix-prompt      end with a ready-to-paste prompt that tells an AI agent how to fix the findings
+                    (with --json: added to the report as fixPrompt)
 
 Run it after a production build so the build output (dist/, .next/static, ...) is scanned too.
 Exit code 2 = critical, 1 = high, 0 = nothing above medium.`;
 
 const argv = process.argv.slice(2);
-const opts = { json: false, out: null, git: true, maxFiles: 20000, dir: '.', focusFile: null };
+function need(i) {
+  const v = argv[i + 1];
+  if (v === undefined || v.startsWith('--')) { console.error(`${argv[i]} needs a value. Run with --help for the options.`); process.exit(3); }
+  return v;
+}
+const opts = { json: false, out: null, git: true, maxFiles: 20000, dir: '.', focusFile: null, fixPrompt: false };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--help' || a === '-h') { console.log(HELP); process.exit(0); }
   else if (a === '--json') opts.json = true;
-  else if (a === '--out') opts.out = argv[++i];
+  else if (a === '--out') opts.out = need(i++);
   else if (a === '--no-git') opts.git = false;
-  else if (a === '--max-files') opts.maxFiles = Number(argv[++i]) || opts.maxFiles;
-  else if (a === '--focus-file') opts.focusFile = argv[++i];
+  else if (a === '--max-files') opts.maxFiles = Number(need(i++)) || opts.maxFiles;
+  else if (a === '--focus-file') opts.focusFile = need(i++);
+  else if (a === '--fix-prompt') opts.fixPrompt = true;
   else if (!a.startsWith('--')) opts.dir = a;
 }
 
@@ -58,7 +66,7 @@ function add(sev, id, title, file, line, evidence, fix) {
 const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', '.venv', 'venv', '__pycache__', 'vendor',
   'coverage', '.cache', '.turbo', '.parcel-cache', '.gradle', 'target', 'Pods', '.idea', '.pnpm-store',
   'bower_components', '.yarn', '.terraform', '.serverless', '.angular', '.nuxt', '.expo', '.docusaurus',
-  '.wrangler', '.netlify', '.f12-proof', 'f12-proof-fixtures']);
+  '.wrangler', '.netlify', '.leakguard', '.f12-proof', 'leakguard-fixtures']);
 const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|psd|svgz|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|webm|mov|avi|mkv|zip|gz|tgz|bz2|7z|rar|pdf|docx?|xlsx?|pptx?|wasm|exe|dll|so|dylib|bin|dat|class|jar|pyc|sqlite3?|db|rbxl|rbxm|blend|fbx|glb|gltf|heic|lockb)$/i;
 const LOCKFILE = /^(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|poetry\.lock|Gemfile\.lock|bun\.lock)$/;
 
@@ -249,7 +257,7 @@ for (const rel of files) {
     // only in the project's own client code: library bundles may mention the word in warnings
     if (ctx === 'client' && /service_?role/i.test(text)) {
       const i = text.search(/service_?role/i);
-      add('critical', 'service-role-in-client', 'Supabase service_role referenced in client code', relPosix, lineOf(text, i), snippet(text, i, 12, 30),
+      add('critical', 'service-role-in-client', 'Supabase service_role referenced in client code', relPosix, lineOf(text, i), redact(snippet(text, i, 12, 30)),
         'service_role bypasses RLS. Use it only in server code; the browser uses the anon/publishable key.');
     }
     if (/dangerouslySetInnerHTML|v-html=|\.innerHTML\s*=(?!\s*["'`]\s*["'`])|insertAdjacentHTML\(/.test(text) && ctx === 'client') rawHtmlFiles.push(relPosix);
@@ -257,11 +265,11 @@ for (const rel of files) {
     // a password literal that looks like a credential, not a UI label such as password:"Password"
     const pwLiteral = /pass(?:word)?["']?\s*[:=]\s*["'`]((?=[^"'`\s]*\d)[^"'`\s]{4,}|password|admin|demo|secret|test|changeme|qwerty|letmein)["'`]/;
     if (creds && pwLiteral.test(text)) {
-      add('high', 'credentials-in-client', 'Login credentials (demo/admin account) shipped to the browser', relPosix, lineOf(text, creds.index), creds[0], 'Remove demo accounts from client code; seed them only in local dev data.');
+      add('high', 'credentials-in-client', 'Login credentials (demo/admin account) shipped to the browser', relPosix, lineOf(text, creds.index), maskPII(creds[0].slice(1, -1)), 'Remove demo accounts from client code; seed them only in local dev data.');
     }
     if (/console\.(log|debug|info)\([^)]{0,80}\b(token|password|secret|jwt|apiKey)\b/i.test(text) && ctx === 'client') {
       const i = text.search(/console\.(log|debug|info)\([^)]{0,80}\b(token|password|secret|jwt|apiKey)\b/i);
-      add('low', 'console-log-secret', 'console.log of a token/password in client code', relPosix, lineOf(text, i), snippet(text, i, 20, 20), 'Remove it; DevTools console is visible to the user and to browser extensions.');
+      add('low', 'console-log-secret', 'console.log of a token/password in client code', relPosix, lineOf(text, i), redact(snippet(text, i, 20, 20)), 'Remove it; DevTools console is visible to the user and to browser extensions.');
     }
   }
   if (ctx === 'bundle' && /\.(json|js|html)$/.test(base)) {
@@ -396,24 +404,95 @@ if (pkg && !pkg.private) {
 
 findings.sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity));
 const counts = Object.fromEntries(SEV_ORDER.map((s) => [s, findings.filter((f) => f.severity === s).length]));
+const status = counts.critical || counts.high ? 'FAIL' : 'PASS';
 const report = {
-  tool: 'f12-proof scan', root, scannedFiles: files.length,
+  tool: 'leakguard scan', root, scannedFiles: files.length, status,
   project: { packageJson: !!pkg, spaOnly, staticSite, serverFramework, usesSupabase, clientBuildRoots: CLIENT_BUILD_ROOTS.filter((r) => fs.existsSync(path.join(root, r))) },
   counts, findings,
 };
+const loc = (f) => `${f.file || '.'}${f.line ? `:${f.line}` : ''}`;
+
+/** A copy-paste block for an AI coding agent. Evidence is already masked; paths are relative to the project. */
+function fixPrompt() {
+  const list = findings.filter((f) => f.severity !== 'info');
+  if (!list.length) return 'leakguard found nothing to fix (static checks only). Ask your agent to run the leak test against the running site next.';
+  const MAX = 30;
+  const out = [
+    `Fix the security problems that leakguard (a static scan) found in this project ("${path.basename(root)}").`,
+    'Rules for the fix:',
+    '- Fix every CRITICAL and HIGH finding. Fix MEDIUM ones too, unless one is intended; then say why in one sentence.',
+    '- Never print, log or paste real secret values. Move secrets to server-only environment variables in a gitignored .env',
+    '  and read them only in server code; the browser gets data through your own API route, never the key.',
+    '- Treat every key that reached client code, git history or a published package as leaked: list the keys I must rotate.',
+    '- Access to data is checked on the server for every request (who is this, may they see this record), not in the UI.',
+    '- Do not silence the scanner: no deleting checks, renaming variables to dodge it, or adding files to ignore lists.',
+    '- Keep the app working for legitimate users and tell me what you changed, file by file.',
+    '',
+    'Findings:',
+  ];
+  list.slice(0, MAX).forEach((f, i) => {
+    out.push(`${i + 1}. [${f.severity.toUpperCase()}] ${f.title}`);
+    out.push(`   where: ${loc(f)}`);
+    if (f.evidence) out.push(`   evidence (masked): ${f.evidence}`);
+    if (f.fix) out.push(`   suggested fix: ${f.fix}`);
+  });
+  if (list.length > MAX) out.push(`... and ${list.length - MAX} more: run the scan again after these are fixed.`);
+  out.push('', 'When you are done, run the scan again and repeat until it reports PASS:', '  npx github:LUTEKal/leakguard scan .');
+  return out.join('\n');
+}
+
+/** The end-of-scan summary: a fixed-width box that reads well in a terminal screenshot. */
+function summaryBox() {
+  const W = 72;
+  const color = process.stdout.isTTY && !('NO_COLOR' in process.env);
+  const paint = (s, code) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+  const fit = (s) => (s.length > W - 2 ? `${s.slice(0, W - 3)}…` : s.padEnd(W - 2));
+  const row = (s = '', code = null) => `│ ${code ? paint(fit(s), code) : fit(s)} │`;
+  const SEV_COLOR = { critical: '1;31', high: '31', medium: '33', low: '36', info: '2' };
+  const top = findings.filter((f) => f.severity !== 'info').slice(0, 4);
+  const lines = [
+    `╭${'─'.repeat(W)}╮`,
+    row(`leakguard scan · ${path.basename(root)} · ${files.length} files`),
+    row(`${status}   critical ${counts.critical} · high ${counts.high} · medium ${counts.medium} · low ${counts.low}`, status === 'FAIL' ? '1;31' : '1;32'),
+    `├${'─'.repeat(W)}┤`,
+  ];
+  if (!top.length) {
+    lines.push(row('No findings in the static checks.'));
+  } else {
+    for (const f of top) {
+      lines.push(row(`${f.severity.toUpperCase().padEnd(9)} ${f.title}`, SEV_COLOR[f.severity]));
+      lines.push(row(`${' '.repeat(10)}${loc(f)}`, '2'));
+    }
+    const rest = findings.filter((f) => f.severity !== 'info').length - top.length;
+    if (rest > 0) lines.push(row(`… and ${rest} more above`));
+  }
+  lines.push(`├${'─'.repeat(W)}┤`);
+  if (status === 'FAIL') lines.push(row(opts.fixPrompt ? 'Fix CRITICAL and HIGH first. The fix prompt for your AI is below.' : 'Fix CRITICAL and HIGH first. Add --fix-prompt for an AI fix prompt.'));
+  else lines.push(row('Static checks only: also run the leak test on the running site.'));
+  lines.push(`╰${'─'.repeat(W)}╯`);
+  return lines.join('\n');
+}
+
+if (opts.fixPrompt) report.fixPrompt = fixPrompt();
 if (opts.out) fs.writeFileSync(opts.out, JSON.stringify(report, null, 2));
 if (opts.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`f12-proof scan: ${root}`);
+  console.log(`leakguard scan: ${root}`);
   console.log(`files scanned: ${files.length}; client build output: ${report.project.clientBuildRoots.join(', ') || 'none found (build first to scan what the browser gets)'}`);
   console.log(`critical ${counts.critical} | high ${counts.high} | medium ${counts.medium} | low ${counts.low}\n`);
   for (const f of findings) {
     console.log(`[${f.severity.toUpperCase()}] ${f.title}`);
-    console.log(`  at: ${f.file}${f.line ? `:${f.line}` : ''}`);
+    console.log(`  at: ${loc(f)}`);
     if (f.evidence) console.log(`  evidence: ${f.evidence}`);
     if (f.fix) console.log(`  fix: ${f.fix}`);
   }
   if (!findings.length) console.log('No findings. This covers static patterns only – run the leak test (probe.mjs) against the running site too.');
+  console.log(`\n${summaryBox()}`);
+  if (opts.fixPrompt) {
+    console.log('\n───── leakguard fix prompt: copy everything between the lines into your AI agent ─────');
+    console.log(report.fixPrompt);
+    console.log('───── end of leakguard fix prompt ─────');
+  }
 }
 process.exit(counts.critical ? 2 : counts.high ? 1 : 0);

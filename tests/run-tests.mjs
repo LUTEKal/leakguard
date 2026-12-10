@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// f12-proof test suite: builds a vulnerable and a secure demo project + server in a temp dir,
-// then checks scan.mjs, probe.mjs and secret-guard.mjs against them.
+// leakguard test suite: builds a vulnerable and a secure demo project + server in a temp dir,
+// then checks scan.mjs, probe.mjs, the hooks, browser-check.mjs, the CLI, export-rules and the installer.
 // All fake secrets are generated at runtime, so this file contains no secret-looking literals.
 // Usage: node tests/run-tests.mjs [--keep]
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import { randomBytes, createHmac } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const scripts = path.join(here, '..', 'skills', 'f12-proof', 'scripts');
+const scripts = path.join(here, '..', 'skills', 'leakguard', 'scripts');
 const P = await import(pathToFileURL(path.join(scripts, 'lib', 'patterns.mjs')).href);
 const KEEP = process.argv.includes('--keep');
 
@@ -63,7 +63,7 @@ const supaJwt = (role) => signJwt({ iss: 'supabase', ref: SUPA_REF, role, iat: 1
 
 // ---------- helpers ----------
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f12-proof-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'leakguard-test-'));
 function writeTree(root, files) {
   for (const [rel, content] of Object.entries(files)) {
     const f = path.join(root, rel);
@@ -75,12 +75,12 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore',
 function gitInit(cwd) {
   git(cwd, 'init', '-q');
   git(cwd, 'config', 'user.email', 'test@example.test');
-  git(cwd, 'config', 'user.name', 'f12-proof test');
+  git(cwd, 'config', 'user.name', 'leakguard test');
   git(cwd, 'config', 'commit.gpgsign', 'false');
 }
 
 // hooks keep their session log here; the test projects live in the temp folder, so allow it
-const TEST_ENV = { F12_PROOF_STATE_DIR: path.join(tmp, 'state'), F12_PROOF_ALLOW_TMP: '1' };
+const TEST_ENV = { LEAKGUARD_STATE_DIR: path.join(tmp, 'state'), LEAKGUARD_ALLOW_TMP: '1' };
 function run(script, args, { input, env } = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(scripts, script), ...args], { env: { ...process.env, ...TEST_ENV, ...env } });
@@ -608,10 +608,10 @@ try {
 } catch { hasNpm = false; }
 if (hasNpm) {
   const pkgDir = path.join(tmp, 'pkg');
-  writeTree(pkgDir, { 'package.json': JSON.stringify({ name: 'f12-proof-test-pkg', version: '0.0.1' }), 'index.js': 'module.exports = 1;\n', '.env': `OPENAI_API_KEY=${fake.openai()}\n` });
+  writeTree(pkgDir, { 'package.json': JSON.stringify({ name: 'leakguard-test-pkg', version: '0.0.1' }), 'index.js': 'module.exports = 1;\n', '.env': `OPENAI_API_KEY=${fake.openai()}\n` });
   const r = await guard('Bash', { command: 'npm publish' }, pkgDir);
   check('deny: npm publish that would include .env', r.decision === 'deny' && /\.env/.test(r.reason), `${r.decision} ${r.reason.slice(0, 160)}`);
-  fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: 'f12-proof-test-pkg', version: '0.0.1', files: ['index.js'] }));
+  fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: 'leakguard-test-pkg', version: '0.0.1', files: ['index.js'] }));
   const r2 = await guard('Bash', { command: 'npm publish' }, pkgDir);
   check('allow: npm publish with a "files" allowlist', r2.decision === 'allow', `${r2.decision} ${r2.reason.slice(0, 160)}`);
 } else {
@@ -621,8 +621,8 @@ if (hasNpm) {
 {
   const r = await run('secret-guard.mjs', [], { input: 'not json' });
   check('fails open on invalid input', r.code === 0 && !r.out.trim());
-  const off = await guard(...W('src/App.jsx', `const key = "${fake.openai()}";`), tmp, { F12_PROOF_GUARD: 'off' });
-  check('F12_PROOF_GUARD=off disables the guard', off.decision === 'allow');
+  const off = await guard(...W('src/App.jsx', `const key = "${fake.openai()}";`), tmp, { LEAKGUARD_GUARD: 'off' });
+  check('LEAKGUARD_GUARD=off disables the guard', off.decision === 'allow');
 }
 
 // ---------- 5. Stop gate ----------
@@ -688,7 +688,7 @@ const ALG_OK = "const user = jwt.verify(token, process.env.JWT_SECRET, { algorit
   const s = await stop('g4');
   check('a loose file outside any project is scanned on its own', s?.decision === 'block', JSON.stringify(s)?.slice(0, 200));
   await preTool('g5', 'Write', { file_path: file, content: ALG_NONE }, loose);
-  check('F12_PROOF_GATE=off disables the gate', (await stop('g5', false, { F12_PROOF_GATE: 'off' })) === null);
+  check('LEAKGUARD_GATE=off disables the gate', (await stop('g5', false, { LEAKGUARD_GATE: 'off' })) === null);
   const bad = await run('scan-gate.mjs', [], { input: 'not json' });
   check('gate fails open on invalid input', bad.code === 0 && !bad.out.trim());
 }
@@ -804,6 +804,182 @@ function browserSite(vulnerable) {
     s.srv.close();
   }
   v.srv.close();
+}
+
+// ---------- 7. leakguard CLI, summary, fix prompt, export-rules, installer, manifests ----------
+
+const repoRoot = path.join(here, '..');
+function runFile(file, args, { env, cwd } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [file, ...args], { cwd, env: { ...process.env, ...TEST_ENV, NO_COLOR: '1', ...env } });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('close', (code) => resolve({ code, out, err }));
+    child.stdin.end();
+  });
+}
+const cli = (args, opts) => runFile(path.join(repoRoot, 'cli', 'leakguard.mjs'), args, opts);
+
+console.log('\nscan.mjs – summary box and --fix-prompt');
+{
+  const r = await run('scan.mjs', [vuln, '--fix-prompt']);
+  const box = r.out.split('\n').filter((l) => /^[│╭├╰]/.test(l));
+  check('FAIL summary box at the end', r.code === 2 && box.length >= 6 && box.some((l) => /FAIL\s+critical \d+ · high \d+/.test(l)), box.join('\n'));
+  check('the box names the folder, not the full path', box.some((l) => l.includes('leakguard scan · vulnerable')) && !box.some((l) => l.includes(tmp)));
+  check('all box lines have the same width', new Set(box.map((l) => [...l].length)).size === 1, box.map((l) => [...l].length).join(','));
+  check('--fix-prompt prints a copyable fix list', /leakguard fix prompt/.test(r.out) && /Findings:\n1\. \[CRITICAL\]/.test(r.out) && /npx github:LUTEKal\/leakguard scan/.test(r.out));
+  check('fix prompt and box never contain the full key', !r.out.includes(vulnKey));
+  const j = await run('scan.mjs', [vuln, '--json', '--fix-prompt']);
+  let rep = null;
+  try { rep = JSON.parse(j.out); } catch { /* see check */ }
+  check('--json --fix-prompt adds fixPrompt and status', !!rep && rep.status === 'FAIL' && /Findings:/.test(rep.fixPrompt || '') && !j.out.includes(vulnKey));
+  const s = await run('scan.mjs', [secure, '--no-git']);
+  check('secure project: PASS box, exit 0', s.code === 0 && /│ PASS\s+critical 0 · high 0/.test(s.out), s.out.slice(-600));
+  const bad = await run('scan.mjs', [vuln, '--out']);
+  check('--out without a value is an error, not a crash', bad.code === 3 && /needs a value/.test(bad.err), `${bad.code} ${bad.err.slice(0, 200)}`);
+}
+
+console.log('\nmasking');
+{
+  const k = fake.openai();
+  const jwt = supaJwt('service_role');
+  const red = P.redact(`createClient(url, "${jwt}"); const k = "${k}"; // owner: anna.kowalska@firma.pl tok=${rand(40)}`);
+  check('redact() masks keys, JWTs, long tokens and emails', !red.includes(k) && !red.includes(jwt) && !red.includes('anna.kowalska@firma.pl') && !/[A-Za-z0-9]{40}/.test(red), red);
+  check('redact() leaves ordinary code alone', P.redact('import Card from "../components/ProductCardWithVeryLongName"').includes('ProductCardWithVeryLongName'));
+  const m = path.join(tmp, 'masking');
+  writeTree(m, {
+    'package.json': JSON.stringify({ name: 'm', private: true, devDependencies: { vite: '^7.0.0' } }),
+    'src/login.js': 'export const demo = { email: "admin@real-shop.example.com", password: "admin123" };\n',
+    'src/admin.js': `const sb = createClient(url, "${jwt}"); // service_role for the admin page\n`,
+  });
+  const r = await run('scan.mjs', [m, '--json', '--no-git']);
+  let rep = null;
+  try { rep = JSON.parse(r.out); } catch { /* see check */ }
+  const ev = (id) => rep?.findings.find((f) => f.id === id)?.evidence || '';
+  check('demo-account email is masked in the evidence', !!ev('credentials-in-client') && !ev('credentials-in-client').includes('admin@real-shop'), ev('credentials-in-client'));
+  check('the service_role key is masked in the code snippet', !!rep && !r.out.includes(jwt), ev('service-role-in-client'));
+  check('.har files count as sensitive', /HAR/.test(P.sensitiveFileReason('exports/session.har') || '') && !P.sensitiveFileReason('har.js'));
+  fs.writeFileSync(path.join(repo, 'session.har'), JSON.stringify({ log: { entries: [] } }));
+  const g = await guard('Bash', { command: 'git add -f session.har' }, repo);
+  check('deny: git add -f session.har', g.decision === 'deny' && /HAR/.test(g.reason), `${g.decision} ${g.reason.slice(0, 160)}`);
+  fs.rmSync(path.join(repo, 'session.har'));
+}
+
+console.log('\nleakguard CLI');
+{
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  check('package.json: bin leakguard, Node >= 20, no dependencies', pkg.bin?.leakguard === './cli/leakguard.mjs' && pkg.engines?.node === '>=20' && !pkg.dependencies && !pkg.devDependencies);
+  check('package.json "files" ships the CLI and the skill', ['cli/', 'skills/', 'install.mjs'].every((f) => pkg.files.includes(f)));
+  const v = await cli(['--version']);
+  check('leakguard --version', v.code === 0 && v.out.trim() === pkg.version, v.out + v.err);
+  const h = await cli([]);
+  check('leakguard without a command shows help', h.code === 0 && /leakguard scan/.test(h.out) && /export-rules/.test(h.out));
+  const s = await cli(['scan', secure, '--no-git']);
+  check('leakguard scan <dir> passes on the secure project', s.code === 0 && /PASS/.test(s.out), s.out.slice(-300) + s.err);
+  const sv = await cli(['scan', vuln]);
+  check('leakguard scan keeps the exit code (2 = critical)', sv.code === 2);
+  const here2 = await cli(['scan', '--no-git'], { cwd: secure });
+  check('leakguard scan defaults to the current folder', here2.code === 0 && here2.out.includes('leakguard scan · secure'), here2.out.slice(-300));
+  const u = await cli(['nope']);
+  check('unknown command: exit 1', u.code === 1 && /unknown command/.test(u.err));
+}
+
+console.log('\nexport-rules');
+{
+  const d = path.join(tmp, 'rules');
+  writeTree(d, { 'AGENTS.md': '# Team rules\n\nUse pnpm.\n' });
+  const a = await cli(['export-rules', '--all', '--dir', d]);
+  const agents = () => fs.readFileSync(path.join(d, 'AGENTS.md'), 'utf8');
+  const mdc = path.join(d, '.cursor', 'rules', 'leakguard.mdc');
+  check('writes Cursor, Codex and Windsurf files', a.code === 0 && fs.existsSync(mdc) && fs.existsSync(path.join(d, '.windsurfrules')) && /leakguard:start/.test(agents()), a.out + a.err);
+  check('keeps the rest of AGENTS.md', agents().startsWith('# Team rules\n\nUse pnpm.\n'));
+  check('Cursor rule is always applied', /^---\ndescription: .+\nglobs:\nalwaysApply: true\n---/.test(fs.readFileSync(mdc, 'utf8')));
+  check('rules come from SKILL.md', /No secret in anything the browser downloads/.test(agents()) && /server checks access on every request/.test(agents()));
+  const before = agents();
+  const b = await cli(['export-rules', '--codex', '--dir', d]);
+  check('running it again changes nothing (one section)', b.code === 0 && agents() === before && agents().split('leakguard:start').length === 2, b.out);
+  fs.writeFileSync(path.join(d, 'AGENTS.md'), before.replace('No secret in anything', 'OLD TEXT'));
+  await cli(['export-rules', '--codex', '--dir', d]);
+  check('an outdated section is replaced', agents() === before);
+  const so = await cli(['export-rules', '--stdout']);
+  check('--stdout prints the rules', so.code === 0 && /leakguard:start/.test(so.out) && /leakguard:end/.test(so.out));
+  const none = await cli(['export-rules']);
+  const dirMissing = await cli(['export-rules', '--all', '--dir']);
+  check('missing target or --dir value: exit 1', none.code === 1 && dirMissing.code === 1);
+}
+
+console.log('\ninstall.mjs');
+{
+  const inst = path.join(repoRoot, 'install.mjs');
+  const t1 = await runFile(inst, ['--target']);
+  const t2 = await runFile(inst, ['--settings', '--dry-run']);
+  check('--target without a value: clear error, exit 1', t1.code === 1 && /--target needs a value/.test(t1.err), t1.err);
+  check('--settings followed by another option: exit 1', t2.code === 1 && /--settings needs a value/.test(t2.err), t2.err);
+  const base = path.join(tmp, 'inst');
+  const skills = path.join(base, 'skills');
+  const settingsFile = path.join(base, 'settings.json');
+  const legacy = (n) => path.join(skills, 'f12-proof', 'scripts', n).split(path.sep).join('/');
+  writeTree(base, {
+    'skills/f12-proof/SKILL.md': '---\nname: f12-proof\ndescription: old\n---\n',
+    'skills/other/SKILL.md': '---\nname: other\n---\n',
+    'settings.json': JSON.stringify({ hooks: {
+      PreToolUse: [
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo keep-me' }] },
+        { matcher: 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell', hooks: [{ type: 'command', command: 'node', args: [legacy('secret-guard.mjs')] }] },
+      ],
+      Stop: [{ hooks: [{ type: 'command', command: `node "${legacy('scan-gate.mjs')}"` }] }],
+    } }, null, 2),
+  });
+  const r = await runFile(inst, ['--target', skills, '--settings', settingsFile]);
+  const st = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+  const all = (s) => JSON.stringify(s.hooks || {});
+  check('install: skill copied, old f12-proof folder removed, others kept', r.code === 0 && fs.existsSync(path.join(skills, 'leakguard', 'SKILL.md')) && !fs.existsSync(path.join(skills, 'f12-proof')) && fs.existsSync(path.join(skills, 'other')), r.out + r.err);
+  check('install: old f12-proof hooks replaced by leakguard hooks', !/f12-proof/.test(all(st())) && /leakguard\/scripts\/secret-guard\.mjs/.test(all(st())) && /leakguard\/scripts\/scan-gate\.mjs/.test(all(st())), all(st()));
+  check('install: unrelated hooks are kept', /keep-me/.test(all(st())));
+  await runFile(inst, ['--target', skills, '--settings', settingsFile, '--with-hook']);
+  const count = (s, ev, name) => (s.hooks?.[ev] || []).flatMap((g) => g.hooks).filter((h) => JSON.stringify(h).includes(name)).length;
+  check('--with-hook twice: no duplicate hooks', count(st(), 'PreToolUse', 'secret-guard') === 1 && count(st(), 'Stop', 'scan-gate') === 1, all(st()));
+  const backups = fs.readdirSync(base).filter((f) => f.startsWith('settings.json.bak-'));
+  check('settings.json is backed up before each change', backups.length >= 1);
+  const un = await runFile(inst, ['--target', skills, '--settings', settingsFile, '--uninstall']);
+  check('--uninstall removes the skill and only our hooks', un.code === 0 && !fs.existsSync(path.join(skills, 'leakguard')) && !/leakguard|f12-proof/.test(all(st())) && /keep-me/.test(all(st())), all(st()));
+  writeTree(base, { 'skills/f12-proof/SKILL.md': '---\nname: someone-elses-skill\n---\n' });
+  await runFile(inst, ['--target', skills, '--settings', settingsFile]);
+  check('a foreign folder named f12-proof is left alone', fs.existsSync(path.join(skills, 'f12-proof', 'SKILL.md')));
+}
+
+console.log('\nmanifests and names');
+{
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(repoRoot, f), 'utf8'));
+  const plugin = read('.claude-plugin/plugin.json');
+  const market = read('.claude-plugin/marketplace.json');
+  const pkg = read('package.json');
+  const hooks = read('hooks/hooks.json');
+  check('plugin, marketplace and package agree on name and version', plugin.name === 'leakguard' && market.name === 'leakguard' && market.plugins[0].name === 'leakguard'
+    && pkg.name === 'leakguard' && plugin.version === pkg.version && market.plugins[0].version === pkg.version, `${plugin.version} ${market.plugins[0].version} ${pkg.version}`);
+  check('plugin icon exists', fs.existsSync(path.join(repoRoot, plugin.icon)));
+  const installer = fs.readFileSync(path.join(repoRoot, 'install.mjs'), 'utf8');
+  const matcher = installer.match(/const HOOK_MATCHER = '([^']+)'/)?.[1];
+  check('installer and plugin use the same hook matcher', matcher && matcher === hooks.hooks.PreToolUse[0].matcher, `${matcher} vs ${hooks.hooks.PreToolUse[0].matcher}`);
+  check('the matcher covers file tools, Bash (Linux/macOS) and PowerShell (Windows)', ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell'].every((t) => new RegExp(`^(?:${matcher})$`).test(t)));
+  const hookFiles = ['PreToolUse', 'Stop'].flatMap((e) => hooks.hooks[e].flatMap((g) => g.hooks.flatMap((h) => h.args)));
+  check('hooks.json points at existing scripts', hookFiles.length === 2 && hookFiles.every((a) => fs.existsSync(path.join(repoRoot, a.replace('${CLAUDE_PLUGIN_ROOT}/', '')))), hookFiles.join(', '));
+  // the old name may appear only where it cleans up after it
+  const allowed = new Set(['install.mjs', '.gitignore', 'skills/leakguard/scripts/scan.mjs', 'README.md', 'README.pl.md', 'tests/run-tests.mjs']);
+  const stray = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (['.git', 'node_modules'].includes(e.name)) continue;
+      const abs = path.join(dir, e.name);
+      const rel = path.relative(repoRoot, abs).split(path.sep).join('/');
+      if (e.isDirectory()) walk(abs);
+      else if (!/\.(png|jpe?g)$/i.test(e.name) && /f12-proof|F12_PROOF/.test(fs.readFileSync(abs, 'utf8')) && !allowed.has(rel)) stray.push(rel);
+    }
+  };
+  walk(repoRoot);
+  check('no leftovers of the old name f12-proof', !stray.length, stray.join(', '));
 }
 
 // ---------- done ----------

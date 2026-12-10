@@ -13,7 +13,7 @@ tokens, API keys, or admin functions.
   after the user confirms, and stop at the first proof of a leak.
 - **Fake data only.** Create your own test accounts and "canary" records (below). Never use real
   customer accounts. Generate test passwords; keep them in a gitignored file (for example
-  `.f12-proof/probe.json`), not in chat.
+  `.leakguard/probe.json`), not in chat.
 - **Read-only by default.** Write tests (section 4) only on local/staging, only against test
   records you created, and only after the user said yes to them separately.
 - **Low volume.** No brute force or fuzzing floods. The login limit check sends at most 20 requests.
@@ -34,7 +34,7 @@ tokens, API keys, or admin functions.
 3. Log in as B once and note B's record IDs and URLs (order IDs, profile ID, file URLs).
 4. Log in as A and capture A's session: cookie or bearer token (browser DevTools → Application /
    Network, or the login response).
-5. Make sure `.f12-proof/` is in `.gitignore`, then write `.f12-proof/probe.json`:
+5. Make sure `.leakguard/` and `*.har` are in `.gitignore`, then write `.leakguard/probe.json`:
 
 ```json
 {
@@ -82,7 +82,7 @@ instead of `login` for apps that keep their session there.
 Run the probe first:
 
 ```
-node <base>/scripts/probe.mjs --config .f12-proof/probe.json --out .f12-proof/report.json
+node <base>/scripts/probe.mjs --config .leakguard/probe.json --out .leakguard/report.json
 ```
 
 It crawls the pages, downloads every same-origin script and checks:
@@ -101,7 +101,7 @@ Then check what a real browser receives. The probe doesn't run JavaScript, but m
 customer data only after login, from JavaScript:
 
 ```
-node <base>/scripts/browser-check.mjs --config .f12-proof/probe.json --out .f12-proof/browser.json
+node <base>/scripts/browser-check.mjs --config .leakguard/probe.json --out .leakguard/browser.json
 ```
 
 It starts the installed Chrome/Edge/Chromium headless with an empty temporary profile, logs in as A
@@ -114,10 +114,10 @@ without logging in.
 
 If no browser is installed, or the site needs a login you can't automate (2FA, SSO), ask the user to
 log in as A themselves, open DevTools → Network, tick "Preserve log", click through the account
-pages, and save "Export HAR" into `.f12-proof/` (it contains their session cookies: delete it after):
+pages, and save "Export HAR" into `.leakguard/` (it contains their session cookies: delete it after):
 
 ```
-node <base>/scripts/browser-check.mjs --har .f12-proof/a.har --config .f12-proof/probe.json
+node <base>/scripts/browser-check.mjs --har .leakguard/a.har --config .leakguard/probe.json
 ```
 
 Then look yourself, with a browser tool if one is available (Claude in Chrome, the built-in
@@ -160,7 +160,7 @@ cudze dane (zmiana i usunięcie rekordu B, dopisanie sobie roli admina, zamówie
 własna cena). To zmienia dane testowe, więc tylko lokalnie albo na stagingu. Zrobić?"
 
 ```
-node <base>/scripts/probe.mjs --config .f12-proof/probe.json --write-tests --out .f12-proof/write.json
+node <base>/scripts/probe.mjs --config .leakguard/probe.json --write-tests --out .leakguard/write.json
 ```
 
 On a non-local host add `--confirm-owner --confirm-staging`, and only after the user confirmed in
@@ -209,5 +209,5 @@ found in these areas", not "the site is secure".
 
 Propose fixes in severity order (rules.md and stacks.md have the patterns), apply them once the
 user agrees, then rerun the same probe config and the manual replays. Show before/after per
-finding. Finally delete the test accounts and `.f12-proof/` data, or ask the user whether to keep
+finding. Finally delete the test accounts and `.leakguard/` data, or ask the user whether to keep
 them for later re-tests.

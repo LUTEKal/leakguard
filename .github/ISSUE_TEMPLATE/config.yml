@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a vulnerability in f12-proof itself
-    url: https://github.com/LUTEKal/f12-proof/security/advisories/new
+  - name: Report a vulnerability in leakguard itself
+    url: https://github.com/LUTEKal/leakguard/security/advisories/new
     about: Please report security problems privately, not as a public issue.

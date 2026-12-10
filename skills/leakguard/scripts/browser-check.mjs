@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// f12-proof browser check: what a user's browser really receives (F12 → Network / Application).
+// leakguard browser check: what a user's browser really receives (F12 → Network / Application).
 // Live mode drives the installed Chrome / Edge / Chromium (headless, temporary profile) over the DevTools
 // protocol – no npm packages. HAR mode reads a file the user exported from DevTools (Network → Export HAR).
 // Exit code: 2 = critical findings, 1 = high, 0 = nothing above medium, 3 = could not run.
@@ -12,7 +12,7 @@ import {
   findSecrets, analyzeJson, realLookingEmails, maskSecret, maskPII, isLocalHost, isSafePath,
 } from './lib/patterns.mjs';
 
-const HELP = `f12-proof browser check – what a logged-in user's browser receives
+const HELP = `leakguard browser check – what a logged-in user's browser receives
 
   node browser-check.mjs --base <url> [options]     live: headless Chrome/Edge clicks through the site
   node browser-check.mjs --har <file> [options]     offline: a HAR exported from DevTools
@@ -25,7 +25,7 @@ const HELP = `f12-proof browser check – what a logged-in user's browser receiv
                       the user confirmed in chat that they own the host.
   --max-pages <n>     pages to open (default 12)
   --browser <path>    browser executable (default: Chrome, Edge, Chromium or Brave if installed;
-                      or set F12_PROOF_BROWSER)
+                      or set LEAKGUARD_BROWSER)
 
 Live mode only opens pages (links that may change state, such as /logout or /delete, are skipped) and
 submits the login form from the config. Nothing else is clicked.`;
@@ -47,7 +47,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--max-pages') opt.maxPages = Number(argv[++i]) || opt.maxPages;
   else if (a === '--browser') opt.browser = argv[++i];
 }
-function fail(msg) { console.error(`f12-proof browser check: ${msg}`); process.exit(3); }
+function fail(msg) { console.error(`leakguard browser check: ${msg}`); process.exit(3); }
 
 let cfg = {};
 if (opt.config) {
@@ -274,7 +274,7 @@ class Cdp {
 }
 
 function findBrowser() {
-  const explicit = opt.browser || process.env.F12_PROOF_BROWSER;
+  const explicit = opt.browser || process.env.LEAKGUARD_BROWSER;
   if (explicit) return fs.existsSync(explicit) ? explicit : null;
   const c = [];
   if (process.platform === 'win32') {
@@ -316,7 +316,7 @@ let exited = true;
 let stderrTail = '';
 
 function start() {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'f12-proof-browser-'));
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'leakguard-browser-'));
   const flags = ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-default-apps',
     '--mute-audio', '--password-store=basic', '--use-mock-keychain', '--disable-features=Translate,MediaRouter,OptimizationHints', 'about:blank'];
@@ -514,12 +514,12 @@ async function run() {
 function report() {
   findings.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));
   const counts = Object.fromEntries(SEV.map((s) => [s, findings.filter((f) => f.severity === s).length]));
-  const rep = { tool: 'f12-proof browser-check', base: ORIGIN, as: AS === 'anon' ? 'anonymous' : 'A', when: new Date().toISOString(), counts, findings, coverage: { ...coverage, canaries: canaries.length } };
+  const rep = { tool: 'leakguard browser-check', base: ORIGIN, as: AS === 'anon' ? 'anonymous' : 'A', when: new Date().toISOString(), counts, findings, coverage: { ...coverage, canaries: canaries.length } };
   if (opt.out) fs.writeFileSync(opt.out, JSON.stringify(rep, null, 2));
   if (opt.json) {
     console.log(JSON.stringify(rep, null, 2));
   } else {
-    console.log(`f12-proof browser check (${coverage.mode}${coverage.browser ? `, ${coverage.browser}` : ''}): ${ORIGIN} as ${rep.as}`);
+    console.log(`leakguard browser check (${coverage.mode}${coverage.browser ? `, ${coverage.browser}` : ''}): ${ORIGIN} as ${rep.as}`);
     console.log(`pages ${coverage.pages.length} | responses ${coverage.responses} | bodies checked ${coverage.bodies} | websocket frames ${coverage.webSocketFrames} | storage keys ${coverage.storageKeys.length} | cookies ${coverage.cookies.length}`);
     if (coverage.login) console.log(`login: ${coverage.login}`);
     if (coverage.thirdPartyHosts.length) console.log(`third-party hosts contacted: ${coverage.thirdPartyHosts.join(', ')}`);

@@ -26,8 +26,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Validate JSON manifests
-        run: node -e "for (const f of ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','hooks/hooks.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
+        run: node -e "for (const f of ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','hooks/hooks.json','package.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
       - name: Run tests
         run: node tests/run-tests.mjs
       - name: Scan this repository with its own scanner
-        run: node skills/f12-proof/scripts/scan.mjs . --no-git
+        run: node cli/leakguard.mjs scan . --no-git
